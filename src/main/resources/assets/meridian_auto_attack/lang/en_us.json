@@ -1,0 +1,11 @@
+{
+  "key.meridian_auto_attack.toggle": "Toggle Auto Attack",
+  "hud.meridian_auto_attack.on": "Auto attack",
+  "hud.meridian_auto_attack.target": "on %s",
+  "message.meridian_auto_attack.on": "Auto attack enabled: left click in stance picks a target and technique",
+  "message.meridian_auto_attack.off": "Auto attack disabled",
+  "message.meridian_auto_attack.disabled": "Auto attack is disabled on this server",
+  "message.meridian_auto_attack.taken": "Left click assigned to left-click combo; auto attack disabled",
+  "gamerule.meridian_auto_attack.auto_attack": "Allow Auto Attack",
+  "gamerule.meridian_auto_attack.auto_attack.description": "When disabled, the server will not automatically select techniques for players' left clicks"
+}

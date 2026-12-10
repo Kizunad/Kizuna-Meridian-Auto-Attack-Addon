@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "id": "meridian_auto_attack",
+  "version": "${version}",
+  "name": "Kizuna 自动攻击",
+  "contact": {
+    "homepage": "https://github.com/Kizunad/Kizuna-Meridian-Auto-Attack-Addon",
+    "sources": "https://github.com/Kizunad/Kizuna-Meridian-Auto-Attack-Addon",
+    "issues": "https://github.com/Kizunad/Kizuna-Meridian-Auto-Attack-Addon/issues"
+  },
+  "icon": "assets/meridian_auto_attack/icon.png",
+  "description": "Left click picks a target and a technique the way creatures do; out of reach it is a plain swing.\n左键自动选目标、像生物一样挑式出手；够不着就只挥拳。",
+  "authors": ["Kizunad"],
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["dev.kizuna.meridian.autoattack.AutoAttackServer"],
+    "client": ["dev.kizuna.meridian.autoattack.client.AutoAttackClient"]
+  },
+  "depends": {
+    "java": ">=25",
+    "minecraft": "26.2",
+    "fabricloader": ">=0.20.1",
+    "fabric-api": "*",
+    "meridian_combat": "*",
+    "meridian_technique": "*"
+  }
+}

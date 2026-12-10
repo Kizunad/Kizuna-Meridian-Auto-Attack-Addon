@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "meridian_auto_attack_clienttest",
+  "version": "1.0.0",
+  "name": "自动攻击客户端测试",
+  "environment": "*",
+  "entrypoints": {
+    "fabric-client-gametest": [
+      "dev.kizuna.meridian.autoattack.client.AutoAttackClientTest"
+    ]
+  },
+  "mixins": [
+    "meridian_auto_attack_recording.mixins.json"
+  ]
+}

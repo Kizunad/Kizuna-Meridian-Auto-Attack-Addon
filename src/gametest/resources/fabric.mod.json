@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "meridian_auto_attack_gametest",
+  "version": "1.0.0",
+  "name": "自动攻击服务端测试",
+  "environment": "*",
+  "entrypoints": {
+    "fabric-gametest": ["dev.kizuna.meridian.autoattack.gametest.AutoAttackGameTest"]
+  }
+}

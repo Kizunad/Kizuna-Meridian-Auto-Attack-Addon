@@ -1,0 +1,11 @@
+{
+  "key.meridian_auto_attack.toggle": "自动攻击开关",
+  "hud.meridian_auto_attack.on": "自动攻击",
+  "hud.meridian_auto_attack.target": "对 %s",
+  "message.meridian_auto_attack.on": "自动攻击已开启（架势中左键自动选敌出招）",
+  "message.meridian_auto_attack.off": "自动攻击已关闭",
+  "message.meridian_auto_attack.disabled": "服务器已禁用自动攻击",
+  "message.meridian_auto_attack.taken": "左键已切换为左键连招，自动攻击已关闭",
+  "gamerule.meridian_auto_attack.auto_attack": "允许自动攻击",
+  "gamerule.meridian_auto_attack.auto_attack.description": "关闭后，服务器不再为玩家的左键攻击自动选招"
+}

@@ -1,0 +1,126 @@
+plugins {
+    id 'java-library'
+    alias(libs.plugins.fabric.loom)
+}
+
+group = 'dev.kizuna.meridian.autoattack'
+version = '0.1.0'
+
+repositories {
+    mavenCentral()
+    maven { url = 'https://maven.fabricmc.net/' }
+}
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(libs.versions.java.get())
+    withSourcesJar()
+}
+
+dependencies {
+    // 26.x 不混淆：直接用官方名编译。相邻仓都是必装模组，运行时由完整装配装入，这里只编译时读。
+    minecraft libs.minecraft
+    implementation libs.fabric.loader
+    implementation libs.fabric.api
+    compileOnly libs.protobuf.java
+    compileOnly('local.meridian:server') { transitive = false }
+    compileOnly('dev.kizuna.meridian.combat:fabric') { transitive = false }
+    compileOnly('dev.kizuna.meridian.combat:core') { transitive = false }
+    compileOnly('dev.kizuna.meridian.combat:shared') { transitive = false }
+    compileOnly('dev.kizuna.meridian.technique:fabric') { transitive = false }
+    compileOnly('dev.kizuna.meridian.technique:server') { transitive = false }
+    compileOnly('dev.kizuna.meridian.technique:shared') { transitive = false }
+    testImplementation libs.junit4
+}
+
+test { useJUnit() }
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = libs.versions.java.get().toInteger()
+}
+
+processResources {
+    inputs.property 'version', project.version
+    filesMatching('fabric.mod.json') {
+        expand([version: project.version]) { escapeBackslash = true }
+    }
+}
+
+jar { from 'LICENSE', 'NOTICE' }
+
+apply from: new File(kizunaWorkspace.directory('framework'), 'scripts/full-assembly.gradle')
+
+sourceSets {
+    main.java.srcDir 'src/client/java'
+    gametest {
+        compileClasspath += main.compileClasspath + main.output
+        runtimeClasspath += main.runtimeClasspath + main.output
+    }
+    clienttest {
+        compileClasspath += main.compileClasspath + main.output
+        runtimeClasspath += main.runtimeClasspath + main.output
+    }
+}
+
+dependencies {
+    // GameTest 用功法库的假玩家夹具和真实施放服务。
+    gametestImplementation libs.protobuf.java
+    gametestImplementation('local.meridian:server') { transitive = false }
+    gametestImplementation('dev.kizuna.meridian.technique:fabric') { transitive = false }
+    gametestImplementation('dev.kizuna.meridian.technique:server') { transitive = false }
+    gametestImplementation('dev.kizuna.meridian.technique:shared') { transitive = false }
+    gametestImplementation testFixtures('dev.kizuna.meridian.technique:fabric')
+    gametestCompileOnly('dev.kizuna.meridian.human:fabric') { transitive = false }
+}
+
+dependencies {
+    // 客户端测试在整合服上开脉、补真元、学拳，再从 GLFW 回调按键。
+    clienttestImplementation libs.protobuf.java
+    clienttestImplementation('local.meridian:server') { transitive = false }
+    clienttestCompileOnly('dev.kizuna.meridian.human:fabric') { transitive = false }
+}
+
+loom {
+    mods {
+        meridian_auto_attack { sourceSet sourceSets.main }
+        meridian_auto_attack_gametest { sourceSet sourceSets.gametest }
+        meridian_auto_attack_clienttest { sourceSet sourceSets.clienttest }
+    }
+    runs {
+        gametest {
+            server()
+            source sourceSets.gametest
+            runDir providers.gradleProperty('gametestRunDir').getOrElse('build/gametest')
+            vmArg '-Dfabric-api.gametest'
+            vmArg '-Dfabric-api.gametest.report-file=build/gametest-results.xml'
+            if (providers.gradleProperty('gametestFilter').isPresent()) {
+                vmArg "-Dfabric-api.gametest.filter=${providers.gradleProperty('gametestFilter').get()}"
+            }
+        }
+        clientGametest {
+            // 真客户端：从 GLFW 回调按左键，看够得着出功法、够不着只挥拳。
+            client()
+            source sourceSets.clienttest
+            runDir providers.gradleProperty('clienttestRunDir').getOrElse('build/clienttest')
+            vmArg '-Dfabric.client.gametest'
+            vmArg '-Dfabric.client.gametest.modid=meridian_auto_attack_clienttest'
+            programArgs '--width', '1280', '--height', '720'
+        }
+    }
+}
+
+tasks.named('runGametest') {
+    doFirst {
+        // 每局新建世界，旧目录里的实体和配置不带进来。
+        def directory = file(providers.gradleProperty('gametestRunDir').getOrElse('build/gametest'))
+        new File(directory, 'world').deleteDir()
+    }
+}
+
+tasks.named('runClientGametest') {
+    doFirst {
+        def directory = file(providers.gradleProperty('clienttestRunDir').getOrElse('build/clienttest'))
+        directory.mkdirs()
+        new File(directory, 'options.txt').text = 'onboardAccessibility:false\nlang:zh_cn\n'
+    }
+}
