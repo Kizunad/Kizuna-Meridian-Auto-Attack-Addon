@@ -7,5 +7,19 @@
   "message.meridian_auto_attack.disabled": "服务器已禁用自动攻击",
   "message.meridian_auto_attack.taken": "左键已切换为左键连招，自动攻击已关闭",
   "gamerule.meridian_auto_attack.auto_attack": "允许自动攻击",
-  "gamerule.meridian_auto_attack.auto_attack.description": "关闭后，服务器不再为玩家的左键攻击自动选招"
+  "gamerule.meridian_auto_attack.auto_attack.description": "关闭后，服务器不再为玩家的左键攻击自动选招",
+  "meridian_auto_attack.ui.title": "自动攻击",
+  "meridian_auto_attack.ui.toggle": "启用自动攻击",
+  "meridian_auto_attack.ui.toggle_key": "快捷键：%s，每次进入世界时默认关闭",
+  "meridian_auto_attack.ui.targets": "目标类型",
+  "meridian_auto_attack.ui.hostile": "敌对生物",
+  "meridian_auto_attack.ui.creature": "其他生物",
+  "meridian_auto_attack.ui.player": "玩家",
+  "meridian_auto_attack.ui.player_pvp_off": "服务器未开启 PvP，玩家不会被选为目标",
+  "meridian_auto_attack.ui.order": "按以上顺序选择目标；已锁定的目标始终优先，不受勾选影响",
+  "meridian_auto_attack.ui.swing_title": "无可攻击目标时",
+  "meridian_auto_attack.ui.swing": "左键仍普通挥拳",
+  "message.meridian_auto_attack.session_only": "自动攻击设置文件受保护，修改仅在本次会话生效",
+  "message.meridian_auto_attack.save_failed": "自动攻击设置保存失败，修改仅在本次会话生效",
+  "message.meridian_auto_attack.file_protected": "无法读取自动攻击设置，原文件已保留，本次使用默认设置"
 }

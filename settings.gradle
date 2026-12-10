@@ -21,6 +21,10 @@ kizunaWorkspace.includeSource('technique', [
         server: 'dev.kizuna.meridian.technique:server',
         shared: 'dev.kizuna.meridian.technique:shared'
 ])
+// 设置页是连招窗口里的一页（入口 meridian_combo_page）。
+kizunaWorkspace.includeSource('combo', ['': 'dev.kizuna.meridian.combo:kizuna-meridian-combo-addon'])
+kizunaWorkspace.includeSource('inventory-ui', ['': 'dev.kizuna.inventoryui:kizuna-inventory-ui-framework',
+        server: 'dev.kizuna.inventoryui:server'])
 // 只给 GameTest 和客户端测试用：开脉、补真元的调试入口在 Human 里；模组本身不依赖 Human。
 // 完整装配按清单装 Human 的三个模块；只组合 fabric 时 server、shared 会再按主线 JAR 装一份，模板组重复声明，三个都要组合。
 kizunaWorkspace.includeSource('human', [

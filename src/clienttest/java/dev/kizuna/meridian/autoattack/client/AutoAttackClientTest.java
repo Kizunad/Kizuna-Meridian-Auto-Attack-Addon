@@ -2,6 +2,11 @@ package dev.kizuna.meridian.autoattack.client;
 
 import static org.apache.commons.lang3.Validate.isTrue;
 
+import dev.kizuna.inventoryui.client.AutoAttackWindowProbe;
+import dev.kizuna.meridian.autoattack.AutoAttackPayloads;
+import dev.kizuna.meridian.autoattack.AutoAttackServer;
+import dev.kizuna.meridian.autoattack.AutoAttackSettings;
+import dev.kizuna.meridian.autoattack.AutoAttackSettingsFile;
 import dev.kizuna.meridian.combat.core.CombatInput;
 import dev.kizuna.meridian.combat.fabric.client.CombatPresses;
 import dev.kizuna.meridian.combat.fabric.client.CombatSlotAccess;
@@ -14,6 +19,7 @@ import dev.kizuna.meridian.technique.fabric.TechniqueFabric;
 import dev.kizuna.meridian.technique.fabric.client.TechniqueCastStatusClient;
 import dev.kizuna.meridian.technique.protocol.pb.TechniqueMessages.CastStatus;
 import dev.kizuna.meridian.technique.protocol.pb.TechniqueMessages.TechniqueFailure;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -23,6 +29,7 @@ import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.fabricmc.fabric.api.client.gametest.v1.screenshot.TestScreenshotOptions;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.server.MinecraftServer;
@@ -32,11 +39,14 @@ import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.monster.zombie.Husk;
 import net.minecraft.world.entity.player.ChatVisiblity;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.gamerules.GameRule;
+import net.minecraft.world.level.gamerules.GameRules;
 import org.lwjgl.glfw.GLFW;
 
 /**
  * 真客户端验收自动攻击：按 R 进架势、按 J 开自动攻击、点左键，全部从 GLFW 回调进来。
  * 尸壳贴身时服务端挑出学会的拳并起手；尸壳远在拳够不着处时只原版挥拳、没有任何起手；
+ * 第一人称出手时视角不动，越肩时人物转向目标；连招窗口里的设置页逐项点过并核对文件；
  * 服主关掉规则后开关自动关、再按 J 也开不起来，左键回到原版。过程每两 tick 截一张图，供拼审片 mp4。
  * 目标用尸壳而不是僵尸：僵尸正午会着火，火焰把整个画面挡住。
  */
@@ -46,10 +56,16 @@ public final class AutoAttackClientTest implements FabricClientGameTest {
     private static final double STAND_Y = 65;
     private static final double CLOSE_DISTANCE = 1.8;
     private static final double FAR_DISTANCE = 9;
+    /** 偏在准星右边几度：要转身才对得准，又在选目标的三十度以内。 */
+    private static final double SIDE_DEGREES = 15;
+    private static final String FEATURE = "meridian_combo:combos";
+    private static final String PAGE_TAB = "combo-tab-1";
     private static final int SETTLE_TICKS = 10;
     private static final int FRAME_TICKS = 2;
     private static final int STEP_TICKS = 120;
     private static final int COOLDOWN_TICKS = 40;
+    /** 等同一式的冷却一定过去。 */
+    private static final int LONG_COOLDOWN_TICKS = 110;
     /** 远处那一下：答复回来、挥完拳，这段时间里不该有任何起手。 */
     private static final int SWING_WATCH_TICKS = 30;
     private static final int RULES_TICKS = 60;
@@ -60,19 +76,26 @@ public final class AutoAttackClientTest implements FabricClientGameTest {
     private int swings;
     private boolean swingingLastTick;
     private int frame;
+    private float startYaw;
+    private float startPitch;
+    private float turned;
     /** 布置完场景后置位，测试用机位 mixin 据此换成侧前方机位。 */
     private static volatile boolean recording;
 
     @Override
     public void runTest(ClientGameTestContext context) {
-        // 一个世界里依次验收：够得着出招、够不着只挥拳、服主关掉。
+        // 一个世界里依次验收：够得着出招、第一人称不转视角、越肩转向、设置页、够不着只挥拳、服主关掉。
         TechniqueCastStatusClient.addListener(new Recorder());
         CombatStanceEvents.CHANGED.register(state -> stance = state);
         ClientTickEvents.END_CLIENT_TICK.register(this::countSwing);
+        ClientTickEvents.END_CLIENT_TICK.register(this::measureTurn);
         try (var world = context.worldBuilder().create()) {
             prepare(context, world);
             enterStance(context);
             castsInReach(context);
+            firstPersonKeepsView(context, world);
+            shoulderTurnsToTarget(context);
+            settingsPage(context, world);
             swingsOutOfReach(context, world);
             serverRuleOff(context, world);
         }
@@ -169,6 +192,160 @@ public final class AutoAttackClientTest implements FabricClientGameTest {
                 "贴身尸壳应出学会的拳：" + started + " 拒绝：" + rejected);
         film(context, "reach", STEP_TICKS, client -> !CombatPresses.occupied());
         film(context, "reach", COOLDOWN_TICKS, client -> false);
+    }
+
+    private void firstPersonKeepsView(ClientGameTestContext context, TestSingleplayerContext world) {
+        // 第一人称：尸壳在准星右边十五度，出拳前后视角一点都不动，拳朝准星方向出。
+        recording = false;
+        world.getServer().runCommand(String.format("tp @e[tag=auto_attack_target] %.3f %.1f %.3f",
+                0.5 - CLOSE_DISTANCE * Math.sin(Math.toRadians(SIDE_DEGREES)), STAND_Y,
+                0.5 + CLOSE_DISTANCE * Math.cos(Math.toRadians(SIDE_DEGREES))));
+        context.waitTicks(LONG_COOLDOWN_TICKS);
+        isTrue(context.computeOnClient(client -> client.options.getCameraType().isFirstPerson()), "此时应是第一人称");
+        float turned = attackAndMeasureTurn(context, "first");
+        isTrue(turned == 0, "第一人称不该动玩家的视角，却转了 " + turned + " 度");
+    }
+
+    private void shoulderTurnsToTarget(ClientGameTestContext context) {
+        // 越肩：同一个位置，人物先转向尸壳再出拳；完了切回第一人称。
+        context.getInput().pressKey(GLFW.GLFW_KEY_V);
+        context.waitFor(client -> !client.options.getCameraType().isFirstPerson());
+        context.waitTicks(LONG_COOLDOWN_TICKS);
+        float turned = attackAndMeasureTurn(context, "shoulder");
+        isTrue(turned > SIDE_DEGREES / 2, "越肩视角应转向目标，只转了 " + turned + " 度");
+        context.getInput().pressKey(GLFW.GLFW_KEY_V);
+        context.waitFor(client -> client.options.getCameraType().isFirstPerson());
+    }
+
+    private float attackAndMeasureTurn(ClientGameTestContext context, String scene) {
+        // 点一下左键，等起手再多看一会儿，返回这段时间里视角偏离开头最多几度（左右加上下）。
+        started.clear();
+        context.runOnClient(client -> {
+            startYaw = client.player.getYRot();
+            startPitch = client.player.getXRot();
+            turned = 0;
+        });
+        film(context, scene, SETTLE_TICKS, client -> false);
+        context.getInput().pressMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+        film(context, scene, STEP_TICKS, client -> !started.isEmpty());
+        isTrue(started.size() == 1 && started.getFirst().startsWith(FIST_NAMESPACE),
+                "侧前方的尸壳也应出拳：" + started + " 拒绝：" + rejected);
+        film(context, scene, SWING_WATCH_TICKS, client -> false);
+        return context.computeOnClient(client -> turned);
+    }
+
+    private void measureTurn(Minecraft client) {
+        // 每 tick 记一次最大偏离。
+        if (client.player != null) {
+            turned = Math.max(turned, Math.abs(client.player.getYRot() - startYaw)
+                    + Math.abs(client.player.getXRot() - startPitch));
+        }
+    }
+
+    private void settingsPage(ClientGameTestContext context, TestSingleplayerContext world) {
+        // 连招窗口的「自动攻击」页：开关和按键同一个状态；去掉敌对生物、关掉挥拳后左键打不到尸壳也不挥拳；设置写进文件。
+        var mouse = new PanelDriver(context);
+        try {
+            openPage(context, mouse);
+            isTrue(checked(context, "auto-toggle"), "按键开着，页面上应是勾上的");
+            mouse.click("auto-toggle", "开关和按键 J 是同一个：点一下关掉");
+            isTrue(!context.computeOnClient(client -> AutoAttackClient.instance().on()), "页面上没关掉");
+            mouse.click("auto-hostile", "去掉「敌对生物」");
+            mouse.click("auto-swing", "关掉普通挥拳");
+            isTrue(!checked(context, "auto-hostile") && !checked(context, "auto-swing"), "勾选没去掉");
+            context.runOnClient(client -> client.gui.setScreen(null));
+            nothingHappens(context);
+            verifySaved(context);
+            openPage(context, mouse);
+            isTrue(checked(context, "auto-toggle"), "用按键打开后页面上应勾上");
+            mouse.click("auto-hostile", "重新勾上「敌对生物」");
+            mouse.click("auto-swing", "重新打开普通挥拳");
+            isTrue(context.computeOnClient(client -> AutoAttackClient.instance().settings())
+                    .equals(AutoAttackSettings.DEFAULT), "没恢复成缺省设置");
+            serverLimits(context, world, mouse);
+            context.runOnClient(client -> client.gui.setScreen(null));
+        } finally {
+            mouse.write();
+        }
+        world.getServer().runCommand("tp @e[tag=auto_attack_target] 0.5 " + STAND_Y + " " + (0.5 + CLOSE_DISTANCE));
+        context.getInput().lookAt(0, 0);
+        context.getInput().pressKey(GLFW.GLFW_KEY_J);
+        context.waitFor(client -> AutoAttackClient.instance().on());
+        context.waitTicks(LONG_COOLDOWN_TICKS);
+        recording = true;
+    }
+
+    private void nothingHappens(ClientGameTestContext context) {
+        // 敌对生物没勾、挥拳也关了：按 J 打开后点左键，既不起手也不挥拳。
+        context.waitTicks(SETTLE_TICKS);
+        context.getInput().pressKey(GLFW.GLFW_KEY_J);
+        context.waitFor(client -> AutoAttackClient.instance().on());
+        context.waitTicks(LONG_COOLDOWN_TICKS);
+        started.clear();
+        int before = swings;
+        context.getInput().pressMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+        context.waitTicks(SWING_WATCH_TICKS);
+        isTrue(started.isEmpty() && swings == before, "没勾敌对生物、关了挥拳，左键却有动作：" + started);
+    }
+
+    private static void verifySaved(ClientGameTestContext context) {
+        // 重读正式配置文件，和内存里的一致。
+        var path = FabricLoader.getInstance().getConfigDir().resolve("kizuna-meridian-auto-attack.json");
+        var current = context.computeOnClient(client -> AutoAttackClient.instance().settings());
+        try {
+            isTrue(new AutoAttackSettingsFile(path).load().equals(current), "设置没写进文件");
+        } catch (IOException failure) {
+            throw new AssertionError("设置文件读不回来", failure);
+        }
+    }
+
+    private static void serverLimits(ClientGameTestContext context, TestSingleplayerContext world,
+                                     PanelDriver mouse) {
+        // 服务器关掉 PvP：玩家一项灰掉、点不动；服务器关掉自动攻击：开关灰掉。看完都恢复。
+        rule(world, GameRules.PVP, false);
+        context.waitFor(client -> !AutoAttackClient.instance().rules().pvp(), RULES_TICKS);
+        context.waitTicks(SETTLE_TICKS);
+        mouse.click("auto-player", "服务器关了 PvP：「玩家」灰掉，点了没反应");
+        isTrue(context.computeOnClient(client -> !PanelDriver.button("auto-player").enabled()), "玩家一项没灰掉");
+        isTrue(context.computeOnClient(client -> AutoAttackClient.instance().settings())
+                .equals(AutoAttackSettings.DEFAULT), "灰掉的选项被点动了");
+        rule(world, AutoAttackServer.ENABLED, false);
+        context.waitFor(client -> !AutoAttackClient.instance().rules().enabled(), RULES_TICKS);
+        context.waitTicks(SETTLE_TICKS);
+        mouse.hover("auto-toggle");
+        mouse.shot("服务器关了自动攻击：开关灰掉，下面写明原因");
+        isTrue(context.computeOnClient(client -> !PanelDriver.button("auto-toggle").enabled()), "开关没灰掉");
+        rule(world, GameRules.PVP, true);
+        rule(world, AutoAttackServer.ENABLED, true);
+        context.waitFor(client -> AutoAttackClient.instance().rules().equals(
+                new AutoAttackPayloads.Rules(true, true)), RULES_TICKS);
+    }
+
+    private static void rule(TestSingleplayerContext world, GameRule<Boolean> rule, boolean value) {
+        // 直接改服务端规则。
+        world.getServer().runOnServer(server -> server.overworld().getGameRules().set(rule, value, server));
+    }
+
+    private static void openPage(ClientGameTestContext context, PanelDriver mouse) {
+        // 按 E 打开背包；窗口没开着就点入口列的「连招」，再点「自动攻击」页签。
+        context.getInput().pressKey(options -> options.keyInventory);
+        context.waitFor(client -> AutoAttackWindowProbe.entry(FEATURE).isPresent());
+        context.waitTicks(SETTLE_TICKS);
+        if (!context.computeOnClient(client -> PanelDriver.present(PAGE_TAB))) {
+            var cell = context.computeOnClient(client -> AutoAttackWindowProbe.entry(FEATURE).orElseThrow());
+            mouse.move(new PanelDriver.Point(cell.x() + cell.width() / 2.0, cell.y() + cell.height() / 2.0));
+            mouse.shot("按 E 打开背包，点左侧入口列的「连招」");
+            context.getInput().pressMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+            context.waitFor(client -> PanelDriver.present(PAGE_TAB));
+            context.waitTicks(SETTLE_TICKS);
+        }
+        mouse.click(PAGE_TAB, "点「自动攻击」页签");
+        context.waitFor(client -> PanelDriver.present("auto-toggle"));
+    }
+
+    private static boolean checked(ClientGameTestContext context, String id) {
+        // 勾选框现在勾没勾。
+        return context.computeOnClient(client -> PanelDriver.button(id).checked());
     }
 
     private void swingsOutOfReach(ClientGameTestContext context, TestSingleplayerContext world) {

@@ -1,5 +1,6 @@
 package dev.kizuna.meridian.autoattack.client;
 
+import dev.kizuna.meridian.autoattack.AutoAttackSettings;
 import dev.kizuna.meridian.autoattack.TargetChoice;
 import dev.kizuna.meridian.combat.fabric.client.CombatAim;
 import java.util.ArrayList;
@@ -17,7 +18,8 @@ import net.minecraft.world.phys.Vec3;
 
 /**
  * 客户端选自动攻击的目标：锁定的优先；否则从准星附近、视线能到的生物里按「敌对 → 其他生物 → 玩家」挑最近的。
- * 其他生物先排除自己驯服的、自己骑着或载着自己的、盔甲架；玩家那一档只在服务器开着 PvP 时有。服务端还会再核一遍。
+ * 其他生物先排除自己驯服的、自己骑着或载着自己的、盔甲架；玩家那一档只在服务器开着 PvP 时有；
+ * 玩家在设置里没勾的档不选，自己锁定的不受勾选影响。服务端还会再核一遍。
  */
 final class AutoAttackTargets {
     private static final double DEGREES_PER_RADIAN = 180 / Math.PI;
@@ -26,7 +28,8 @@ final class AutoAttackTargets {
         // 只有静态规则。
     }
 
-    static Optional<LivingEntity> choose(Minecraft client, TargetChoice.Reach reach, boolean pvp) {
+    static Optional<LivingEntity> choose(Minecraft client, TargetChoice.Reach reach, boolean pvp,
+                                         AutoAttackSettings settings) {
         // 准星方向取实际渲染相机（越肩时是画面中心），距离从人物算。
         LocalPlayer player = client.player;
         Optional<LivingEntity> locked = CombatAim.locked()
@@ -40,7 +43,7 @@ final class AutoAttackTargets {
         for (Entity entity : client.level.getEntities(player, area, entity -> entity instanceof LivingEntity)) {
             var living = (LivingEntity) entity;
             Optional<TargetChoice.Tier> tier = tier(player, living, pvp);
-            if (tier.isEmpty() || !living.isAlive() || living.isSpectator() || !player.hasLineOfSight(living)) {
+            if (tier.isEmpty() || !settings.allows(tier.get()) || !living.isAlive() || living.isSpectator() || !player.hasLineOfSight(living)) {
                 continue;
             }
             Vec3 toTarget = living.getBoundingBox().getCenter().subtract(eye);

@@ -9,6 +9,8 @@ version = '0.1.0'
 repositories {
     mavenCentral()
     maven { url = 'https://maven.fabricmc.net/' }
+    maven { url = 'https://maven.wispforest.io/releases' }
+    maven { url = 'https://jitpack.io' }
 }
 
 java {
@@ -29,7 +31,14 @@ dependencies {
     compileOnly('dev.kizuna.meridian.technique:fabric') { transitive = false }
     compileOnly('dev.kizuna.meridian.technique:server') { transitive = false }
     compileOnly('dev.kizuna.meridian.technique:shared') { transitive = false }
+    // 设置页是连招窗口里的一页，控件和界面框架只在客户端用。
+    compileOnly('dev.kizuna.meridian.combo:kizuna-meridian-combo-addon') { transitive = false }
+    compileOnly('dev.kizuna.inventoryui:kizuna-inventory-ui-framework') { transitive = false }
+    compileOnly libs.owo
+    // owo 往原版类里注入了接口，单测加载原版类时要能找到它们。
+    testRuntimeOnly libs.owo
     testImplementation libs.junit4
+    testImplementation('dev.kizuna.meridian.combat:core') { transitive = false }
 }
 
 test { useJUnit() }

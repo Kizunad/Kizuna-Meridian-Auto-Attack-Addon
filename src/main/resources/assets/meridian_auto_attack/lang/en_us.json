@@ -7,5 +7,19 @@
   "message.meridian_auto_attack.disabled": "Auto attack is disabled on this server",
   "message.meridian_auto_attack.taken": "Left click assigned to left-click combo; auto attack disabled",
   "gamerule.meridian_auto_attack.auto_attack": "Allow Auto Attack",
-  "gamerule.meridian_auto_attack.auto_attack.description": "When disabled, the server will not automatically select techniques for players' left clicks"
+  "gamerule.meridian_auto_attack.auto_attack.description": "When disabled, the server will not automatically select techniques for players' left clicks",
+  "meridian_auto_attack.ui.title": "Auto Attack",
+  "meridian_auto_attack.ui.toggle": "Enable Auto Attack",
+  "meridian_auto_attack.ui.toggle_key": "Keybind: %s (off each time you join a world)",
+  "meridian_auto_attack.ui.targets": "Target Types",
+  "meridian_auto_attack.ui.hostile": "Hostile mobs",
+  "meridian_auto_attack.ui.creature": "Other mobs",
+  "meridian_auto_attack.ui.player": "Players",
+  "meridian_auto_attack.ui.player_pvp_off": "PvP is disabled on this server; players cannot be targeted",
+  "meridian_auto_attack.ui.order": "Targets are selected in this order; locked targets always take priority regardless of selection",
+  "meridian_auto_attack.ui.swing_title": "When No Target Is in Reach",
+  "meridian_auto_attack.ui.swing": "Swing normally on left-click",
+  "message.meridian_auto_attack.session_only": "Auto Attack settings file is protected; changes apply to this session only",
+  "message.meridian_auto_attack.save_failed": "Failed to save Auto Attack settings; changes apply to this session only",
+  "message.meridian_auto_attack.file_protected": "Failed to read Auto Attack settings; original file kept and defaults used this session"
 }

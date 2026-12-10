@@ -15,7 +15,8 @@
   "environment": "*",
   "entrypoints": {
     "main": ["dev.kizuna.meridian.autoattack.AutoAttackServer"],
-    "client": ["dev.kizuna.meridian.autoattack.client.AutoAttackClient"]
+    "client": ["dev.kizuna.meridian.autoattack.client.AutoAttackClient"],
+    "meridian_combo_page": ["dev.kizuna.meridian.autoattack.client.AutoAttackPage"]
   },
   "depends": {
     "java": ">=25",
