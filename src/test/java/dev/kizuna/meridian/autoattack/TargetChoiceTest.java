@@ -2,9 +2,12 @@ package dev.kizuna.meridian.autoattack;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
 
 import java.util.List;
 import java.util.Optional;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import org.junit.Test;
 
 /** 自动攻击选目标：锁定优先，三档次序，同档按距离再按角度，超出范围不算。 */
@@ -61,5 +64,34 @@ public final class TargetChoiceTest {
         // 范围配置越界直接拒绝。
         assertThrows(IllegalArgumentException.class, () -> new TargetChoice.Reach(0, 16));
         assertThrows(IllegalArgumentException.class, () -> new TargetChoice.Reach(30, 65));
+    }
+
+    @Test
+    public void pointBlankBodyCountsAsAimed() {
+        // 实机存档里的一组坐标：尸壳贴在面前、高出一格，准星从它左边擦过。身体中心偏了三十多度，人其实就在准星旁边。
+        Vec3 eye = new Vec3(0.185, 65.62, 1.552);
+        Vec3 forward = new Vec3(0, 0, 1);
+        AABB husk = body(0.5, 65, 2.3);
+        Vec3 center = husk.getCenter().subtract(eye).normalize();
+        assertTrue(Math.toDegrees(Math.acos(center.dot(forward))) > REACH.maxAngleDegrees());
+        assertTrue(TargetChoice.offCrosshairDegrees(eye, forward, husk) < 2);
+    }
+
+    @Test
+    public void angleIsMeasuredToTheNearestPartOfTheBody() {
+        // 压在身上是 0；相机在身体里也是 0；正侧面、身后照常量出大角度。
+        Vec3 eye = new Vec3(0, 1.6, 0);
+        Vec3 forward = new Vec3(0, 0, 1);
+        assertEquals(0, TargetChoice.offCrosshairDegrees(eye, forward, body(0, 0, 5)), 1.0E-6);
+        assertEquals(0, TargetChoice.offCrosshairDegrees(eye, forward, body(0, 0, 0)), 1.0E-6);
+        assertEquals(Math.toDegrees(Math.atan2(4.7, 5)),
+                TargetChoice.offCrosshairDegrees(eye, forward, body(5, 0, 5)), 1.0E-6);
+        assertEquals(90, TargetChoice.offCrosshairDegrees(eye, forward, body(5, 0, 0)), 1.0E-6);
+        assertTrue(TargetChoice.offCrosshairDegrees(eye, forward, body(0, 0, -5)) > 170);
+    }
+
+    private static AABB body(double x, double y, double z) {
+        // 站在这一点上的人形身体：宽 0.6、高 1.95。
+        return new AABB(x - 0.3, y, z - 0.3, x + 0.3, y + 1.95, z + 0.3);
     }
 }

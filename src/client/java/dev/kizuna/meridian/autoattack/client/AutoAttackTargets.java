@@ -22,8 +22,6 @@ import net.minecraft.world.phys.Vec3;
  * 玩家在设置里没勾的档不选，自己锁定的不受勾选影响。服务端还会再核一遍。
  */
 final class AutoAttackTargets {
-    private static final double DEGREES_PER_RADIAN = 180 / Math.PI;
-
     private AutoAttackTargets() {
         // 只有静态规则。
     }
@@ -46,8 +44,7 @@ final class AutoAttackTargets {
             if (tier.isEmpty() || !settings.allows(tier.get()) || !living.isAlive() || living.isSpectator() || !player.hasLineOfSight(living)) {
                 continue;
             }
-            Vec3 toTarget = living.getBoundingBox().getCenter().subtract(eye);
-            double angle = angleDegrees(forward, toTarget);
+            double angle = TargetChoice.offCrosshairDegrees(eye, forward, living.getBoundingBox());
             candidates.add(new TargetChoice.Candidate<>(living, tier.get(), angle, player.distanceTo(living)));
         }
         return TargetChoice.choose(locked, List.copyOf(candidates), reach);
@@ -77,15 +74,5 @@ final class AutoAttackTargets {
             return false;
         }
         return ownable.getOwnerReference().getUUID().equals(player.getUUID());
-    }
-
-    private static double angleDegrees(Vec3 forward, Vec3 toTarget) {
-        // 两个方向的夹角；目标和相机重合时算正前方。
-        double length = toTarget.length();
-        if (length == 0) {
-            return 0;
-        }
-        double cosine = Math.max(-1, Math.min(1, forward.normalize().dot(toTarget) / length));
-        return Math.acos(cosine) * DEGREES_PER_RADIAN;
     }
 }

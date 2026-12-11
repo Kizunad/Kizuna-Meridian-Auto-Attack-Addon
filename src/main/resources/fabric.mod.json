@@ -24,6 +24,7 @@
     "fabricloader": ">=0.20.1",
     "fabric-api": "*",
     "meridian_combat": "*",
+    "meridian_combo": "*",
     "meridian_technique": "*"
   }
 }

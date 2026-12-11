@@ -2,6 +2,7 @@ package dev.kizuna.meridian.autoattack.client;
 
 import static org.apache.commons.lang3.Validate.isTrue;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import dev.kizuna.inventoryui.client.AutoAttackWindowProbe;
 import dev.kizuna.meridian.autoattack.AutoAttackPayloads;
 import dev.kizuna.meridian.autoattack.AutoAttackServer;
@@ -31,6 +32,7 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContex
 import net.fabricmc.fabric.api.client.gametest.v1.screenshot.TestScreenshotOptions;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.CameraType;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -52,12 +54,20 @@ import org.lwjgl.glfw.GLFW;
  */
 public final class AutoAttackClientTest implements FabricClientGameTest {
     private static final String CRUSHING = "meridian_villager:crushing_fist";
+    /** 双臂抬到脸前的守式：第一人称里一定看得见手臂，拿来证明第一人称身体确实在画。 */
+    private static final String GUARD = "meridian_basic_techniques:guard";
     private static final String FIST_NAMESPACE = "meridian_villager:";
     private static final double STAND_Y = 65;
+    /** 石头地面的高度，人物实际站在这里；尸壳不受重力，放在哪就浮在哪。 */
+    private static final double FLOOR_Y = 64;
     private static final double CLOSE_DISTANCE = 1.8;
     private static final double FAR_DISTANCE = 9;
     /** 偏在准星右边几度：要转身才对得准，又在选目标的三十度以内。 */
     private static final double SIDE_DEGREES = 15;
+    /** 传给 castFirstPerson 表示点左键，不是按某个键。 */
+    private static final int LEFT_CLICK = GLFW.GLFW_KEY_UNKNOWN;
+    private static final String TOGGLE_KEY = "key.meridian_auto_attack.toggle";
+    private static final int REBOUND_KEY = GLFW.GLFW_KEY_Y;
     private static final String FEATURE = "meridian_combo:combos";
     private static final String PAGE_TAB = "combo-tab-1";
     private static final int SETTLE_TICKS = 10;
@@ -70,6 +80,10 @@ public final class AutoAttackClientTest implements FabricClientGameTest {
     private static final int SWING_WATCH_TICKS = 30;
     private static final int RULES_TICKS = 60;
     private static final int FULL_FOOD = 20;
+    /** 低头看自己的俯角（度）。 */
+    private static final int LOOK_DOWN = 40;
+    /** 碎石拳从起手到收招的长度再多一点。 */
+    private static final int CAST_FILM_TICKS = 40;
     private final List<String> started = Collections.synchronizedList(new ArrayList<>());
     private final List<String> rejected = Collections.synchronizedList(new ArrayList<>());
     private CombatInput.State stance = CombatInput.State.OUTSIDE;
@@ -95,9 +109,12 @@ public final class AutoAttackClientTest implements FabricClientGameTest {
             castsInReach(context);
             firstPersonKeepsView(context, world);
             shoulderTurnsToTarget(context);
+            pointBlankStillCounts(context, world);
+            firstPersonMatchesManual(context, world);
             settingsPage(context, world);
             swingsOutOfReach(context, world);
             serverRuleOff(context, world);
+            firstPersonGuard(context, world);
         }
     }
 
@@ -150,8 +167,7 @@ public final class AutoAttackClientTest implements FabricClientGameTest {
         player.teleportTo(0.5, STAND_Y, 0.5);
         player.setYRot(0);
         player.getFoodData().setFoodLevel(FULL_FOOD);
-        var fill = DebugQi.newBuilder().setMode(DebugQiMode.FILL_LUMENS).build();
-        isTrue(HumanDebugHost.debugQi(player, fill) == FailureCode.FAILURE_CODE_UNSPECIFIED, "补真元失败");
+        fillQi(player);
         TechniqueFabric.service().learn(player.getUUID(), CRUSHING);
         Husk husk = EntityTypes.HUSK.create(player.level(), EntitySpawnReason.COMMAND);
         husk.snapTo(0.5, STAND_Y, 0.5 + CLOSE_DISTANCE, 180, 0);
@@ -217,6 +233,79 @@ public final class AutoAttackClientTest implements FabricClientGameTest {
         context.waitFor(client -> client.options.getCameraType().isFirstPerson());
     }
 
+    private void pointBlankStillCounts(ClientGameTestContext context, TestSingleplayerContext world) {
+        // 贴脸、尸壳高出一格：身体中心偏出准星三十多度，准星贴着它的身侧擦过，仍要选得到并出拳。
+        recording = false;
+        world.getServer().runCommand("tp @e[tag=auto_attack_target] 0.5 " + STAND_Y + " 2.3");
+        world.getServer().runCommand("tp @p 0.185 " + FLOOR_Y + " 1.55 0 0");
+        context.getInput().lookAt(0, 0);
+        context.waitTicks(LONG_COOLDOWN_TICKS);
+        started.clear();
+        context.getInput().pressMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+        film(context, "blank", STEP_TICKS, client -> !started.isEmpty());
+        isTrue(started.equals(List.of(CRUSHING)), "贴脸的尸壳没选到：" + started + " 拒绝：" + rejected);
+    }
+
+    private void firstPersonMatchesManual(ClientGameTestContext context, TestSingleplayerContext world) {
+        // 第一人称，尸壳在正前方：同一式先按数字键出、再由自动攻击出，平视和低头各一遍，从起手那一刻开始截图，两组逐张对得上。
+        recording = false;
+        world.getServer().runCommand("tp @e[tag=auto_attack_target] 0.5 " + FLOOR_Y + " " + (0.5 + CLOSE_DISTANCE));
+        context.getInput().pressKey(GLFW.GLFW_KEY_J);
+        context.waitFor(client -> !AutoAttackClient.instance().on());
+        isTrue(context.computeOnClient(client -> CombatSlotAccess.set(1, CRUSHING)).status()
+                != CombatSlotAccess.Status.REJECTED, "碎石拳没放进一号槽");
+        castFirstPerson(context, world, "fp-manual-level", 0, GLFW.GLFW_KEY_1);
+        castFirstPerson(context, world, "fp-manual-down", LOOK_DOWN, GLFW.GLFW_KEY_1);
+        context.getInput().pressKey(GLFW.GLFW_KEY_J);
+        context.waitFor(client -> AutoAttackClient.instance().on());
+        castFirstPerson(context, world, "fp-auto-level", 0, LEFT_CLICK);
+        castFirstPerson(context, world, "fp-auto-down", LOOK_DOWN, LEFT_CLICK);
+        context.getInput().lookAt(0, 0);
+    }
+
+    private void castFirstPerson(ClientGameTestContext context, TestSingleplayerContext world, String scene,
+                                 int pitch, int key) {
+        // 等冷却、补真元，按数字键或左键出一式；两种触发出的必须都是碎石拳。
+        // 碎石拳每次往前冲一步，先站回原位，几组画面才对得上。
+        world.getServer().runOnServer(server -> fillQi(player(server)));
+        world.getServer().runCommand("tp @p 0.5 " + FLOOR_Y + " 0.5 0 " + pitch);
+        context.getInput().lookAt(0, pitch);
+        context.waitTicks(LONG_COOLDOWN_TICKS);
+        isTrue(context.computeOnClient(client -> client.options.getCameraType().isFirstPerson()), "此时应是第一人称");
+        started.clear();
+        if (key == LEFT_CLICK) {
+            context.getInput().pressMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+        } else {
+            context.getInput().pressKey(key);
+        }
+        for (int waited = 0; waited < STEP_TICKS && started.isEmpty(); waited++) {
+            context.waitTick();
+        }
+        isTrue(started.equals(List.of(CRUSHING)), scene + " 应出碎石拳：" + started + " 拒绝：" + rejected);
+        film(context, scene, CAST_FILM_TICKS, client -> false);
+    }
+
+    private void firstPersonGuard(ClientGameTestContext context, TestSingleplayerContext world) {
+        // 对照：第一人称按住格挡键，双臂抬到脸前。
+        recording = false;
+        world.getServer().runOnServer(server -> {
+            fillQi(player(server));
+            TechniqueFabric.service().learn(player(server).getUUID(), GUARD);
+        });
+        context.waitFor(client -> knows(GUARD));
+        context.getInput().lookAt(0, 0);
+        context.waitTicks(LONG_COOLDOWN_TICKS);
+        context.getInput().holdKey(GLFW.GLFW_KEY_G);
+        film(context, "fp-guard-level", CAST_FILM_TICKS, client -> false);
+        context.getInput().releaseKey(GLFW.GLFW_KEY_G);
+    }
+
+    private static void fillQi(ServerPlayer player) {
+        // 连出几式前补满真元。
+        var fill = DebugQi.newBuilder().setMode(DebugQiMode.FILL_LUMENS).build();
+        isTrue(HumanDebugHost.debugQi(player, fill) == FailureCode.FAILURE_CODE_UNSPECIFIED, "补真元失败");
+    }
+
     private float attackAndMeasureTurn(ClientGameTestContext context, String scene) {
         // 点一下左键，等起手再多看一会儿，返回这段时间里视角偏离开头最多几度（左右加上下）。
         started.clear();
@@ -264,6 +353,7 @@ public final class AutoAttackClientTest implements FabricClientGameTest {
                     .equals(AutoAttackSettings.DEFAULT), "没恢复成缺省设置");
             serverLimits(context, world, mouse);
             context.runOnClient(client -> client.gui.setScreen(null));
+            rebound(context, mouse);
         } finally {
             mouse.write();
         }
@@ -273,6 +363,31 @@ public final class AutoAttackClientTest implements FabricClientGameTest {
         context.waitFor(client -> AutoAttackClient.instance().on());
         context.waitTicks(LONG_COOLDOWN_TICKS);
         recording = true;
+    }
+
+    private static void rebound(ClientGameTestContext context, PanelDriver mouse) {
+        // 开关改绑到 Y：页面上「快捷键：」跟着变，新键管用；看完绑回 J。
+        bind(context, REBOUND_KEY);
+        openPage(context, mouse);
+        mouse.hover("auto-toggle");
+        mouse.shot("开关键改绑到 Y 以后，「快捷键：」跟着变");
+        isTrue(context.computeOnClient(client -> AutoAttackClient.instance().toggleKeyName().getString())
+                .equals("Y"), "页面上的按键名没跟着改");
+        context.runOnClient(client -> client.gui.setScreen(null));
+        context.waitTicks(SETTLE_TICKS);
+        context.getInput().pressKey(REBOUND_KEY);
+        context.waitFor(client -> AutoAttackClient.instance().on());
+        context.getInput().pressKey(REBOUND_KEY);
+        context.waitFor(client -> !AutoAttackClient.instance().on());
+        bind(context, GLFW.GLFW_KEY_J);
+    }
+
+    private static void bind(ClientGameTestContext context, int key) {
+        // 和按键设置界面改绑是同一步：换键再重建按键表。
+        context.runOnClient(client -> {
+            KeyMapping.get(TOGGLE_KEY).setKey(InputConstants.Type.KEYSYM.getOrCreate(key));
+            KeyMapping.resetMapping();
+        });
     }
 
     private void nothingHappens(ClientGameTestContext context) {
