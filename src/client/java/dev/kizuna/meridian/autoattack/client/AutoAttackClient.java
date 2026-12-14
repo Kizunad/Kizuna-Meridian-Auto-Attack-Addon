@@ -80,7 +80,8 @@ public final class AutoAttackClient implements ClientModInitializer {
                 (payload, context) -> result(context.client(), payload));
         ClientPlayNetworking.registerGlobalReceiver(AutoAttackPayloads.Rules.TYPE,
                 (payload, context) -> rules(context.client(), payload));
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> disconnect());
+        // 断线回调从网络线程来，换到客户端主线程再清。
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(() -> disconnect()));
         ClientTickEvents.END_CLIENT_TICK.register(this::tick);
         ClientPreAttackCallback.EVENT.register(this::outsideStance);
         CombatHudAddons.statusLine(this::status);
