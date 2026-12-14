@@ -6,6 +6,7 @@
   "environment": "*",
   "entrypoints": {
     "fabric-client-gametest": [
+      "dev.kizuna.meridian.autoattack.client.AutoAttackHoldClientTest",
       "dev.kizuna.meridian.autoattack.client.AutoAttackClientTest"
     ]
   },

@@ -21,5 +21,8 @@
   "meridian_auto_attack.ui.swing": "左键仍普通挥拳",
   "message.meridian_auto_attack.session_only": "自动攻击设置文件受保护，修改仅在本次会话生效",
   "message.meridian_auto_attack.save_failed": "自动攻击设置保存失败，修改仅在本次会话生效",
-  "message.meridian_auto_attack.file_protected": "无法读取自动攻击设置，原文件已保留，本次使用默认设置"
+  "message.meridian_auto_attack.file_protected": "无法读取自动攻击设置，原文件已保留，本次使用默认设置",
+  "message.meridian_auto_attack.outside_stance": "自动攻击只在战斗架势中生效，按 %s 进入架势",
+  "message.meridian_auto_attack.unlearned": "还没学会攻击类招式，学会后自动攻击才会出招",
+  "message.meridian_auto_attack.out_of_reach": "目标太远，招式够不着"
 }

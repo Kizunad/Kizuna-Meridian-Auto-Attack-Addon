@@ -14,18 +14,24 @@ import dev.kizuna.meridian.combat.fabric.client.CombatLeftClick;
 import dev.kizuna.meridian.combat.fabric.client.CombatPresses;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.UnaryOperator;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.event.client.player.ClientPreAttackCallback;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.world.entity.LivingEntity;
 import org.lwjgl.glfw.GLFW;
 import org.slf4j.Logger;
@@ -41,6 +47,9 @@ public final class AutoAttackClient implements ClientModInitializer {
     /** 服务端限流丢掉的请求不会有答复，等这么久还没有就不再等。 */
     private static final long ANSWER_TIMEOUT_MILLIS = 1000;
     private static final long NANOS_PER_MILLI = 1_000_000;
+    /** 同一条提示这么久内不重复。 */
+    private static final long HINT_REPEAT_MILLIS = 3000;
+    private static final String STANCE_KEY = "key.meridian_combat.stance";
     private static final Logger LOGGER = LoggerFactory.getLogger("meridian_auto_attack");
     private static AutoAttackClient instance;
     private KeyMapping toggleKey;
@@ -56,6 +65,10 @@ public final class AutoAttackClient implements ClientModInitializer {
     private final List<Runnable> listeners = new ArrayList<>();
     private AutoAttackSettings settings = AutoAttackSettings.DEFAULT;
     private boolean unreadable;
+    /** 上一 tick 左键占用者读到的范围：INACTIVE 表示架势外或开着界面。 */
+    private CombatLeftClick.Scope lastScope = CombatLeftClick.Scope.INACTIVE;
+    private final Map<String, Long> hintShownMillis = new HashMap<>();
+    private Component lastHint = Component.empty();
 
     @Override
     public void onInitializeClient() {
@@ -69,6 +82,7 @@ public final class AutoAttackClient implements ClientModInitializer {
                 (payload, context) -> rules(context.client(), payload));
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> disconnect());
         ClientTickEvents.END_CLIENT_TICK.register(this::tick);
+        ClientPreAttackCallback.EVENT.register(this::outsideStance);
         CombatHudAddons.statusLine(this::status);
         instance = this;
     }
@@ -139,6 +153,44 @@ public final class AutoAttackClient implements ClientModInitializer {
             unreadable = false;
             actionbar(client, Component.translatable("message.meridian_auto_attack.file_protected"));
         }
+    }
+
+    private boolean outsideStance(Minecraft client, LocalPlayer player, int clicks) {
+        // 自动攻击开着但人在架势外：左键归原版，新按下时提示一次要先进架势。架势内左键被战斗界面先取走，这里收不到。
+        // 按点击次数算，不看「此刻按着」：一下快点可能在两个 tick 之间就按下又松开了。不拦原版攻击。
+        if (clicks > 0 && on() && lastScope == CombatLeftClick.Scope.INACTIVE && client.gui.screen() == null
+                && player != null && player.isAlive()) {
+            hint(client, Component.translatable("message.meridian_auto_attack.outside_stance", stanceKeyName(client)));
+        }
+        return false;
+    }
+
+    private static Component stanceKeyName(Minecraft client) {
+        // 玩家给进出架势绑的键；找不到（战斗界面改了键名）时退回键名本身。
+        return Arrays.stream(client.options.keyMappings)
+                .filter(mapping -> STANCE_KEY.equals(mapping.getName()))
+                .findFirst()
+                .map(KeyMapping::getTranslatedKeyMessage)
+                .orElse(Component.translatable(STANCE_KEY));
+    }
+
+    private void hint(Minecraft client, Component message) {
+        // 动作栏提示；同一条 3 秒内不重复。
+        String key = message.getContents() instanceof TranslatableContents translatable ? translatable.getKey()
+                : message.getString();
+        long now = nowMillis();
+        Long shown = hintShownMillis.get(key);
+        if (shown != null && now - shown < HINT_REPEAT_MILLIS) {
+            return;
+        }
+        hintShownMillis.put(key, now);
+        lastHint = message;
+        actionbar(client, message);
+    }
+
+    Component lastHint() {
+        // 客户端测试读最近一次提示。
+        return lastHint;
     }
 
     void toggle(Minecraft client) {
@@ -225,6 +277,16 @@ public final class AutoAttackClient implements ClientModInitializer {
         awaiting = 0;
         switch (result.decoded()) {
             case NONE -> swing();
+            case UNLEARNED -> {
+                // 学会的式里没有一式是攻击类（新角色只有守式）：照样挥拳，并说明是还没学会能打的式。
+                swing();
+                hint(client, Component.translatable("message.meridian_auto_attack.unlearned"));
+            }
+            case OUT_OF_REACH -> {
+                // 有攻击式但目标太远：照样对空挥拳（用户 12-10 定的），并说明是够不着。
+                swing();
+                hint(client, Component.translatable("message.meridian_auto_attack.out_of_reach"));
+            }
             case DISABLED -> {
                 release();
                 actionbar(client, Component.translatable("message.meridian_auto_attack.disabled"));
@@ -264,6 +326,7 @@ public final class AutoAttackClient implements ClientModInitializer {
         @Override
         public void tick(CombatLeftClick.Input input) {
             // 离开架势或开了界面：丢掉记着的点击。
+            lastScope = input.scope();
             if (input.scope() == CombatLeftClick.Scope.INACTIVE) {
                 queuedClick = false;
                 return;

@@ -71,14 +71,14 @@ public final class AutoAttackGameTest {
 
     @GameTest(maxTicks = TIMEOUT_TICKS)
     public void outOfReachMeansSwingOnly(GameTestHelper context) {
-        // 学了拳但僵尸在十格外：拳够不着，答「没有」，客户端只挥拳，服务端不施放。
+        // 学了拳但僵尸在十格外：拳够不着，答「够不着」，客户端只挥拳并提示目标太远，服务端不施放。
         var fixture = new Fixture(context);
         context.runAfterDelay(JOIN_READY_TICKS, () -> {
             try (fixture) {
                 fixture.trained(context);
                 LivingEntity zombie = fixture.zombie(context, FAR_DISTANCE);
                 var result = fixture.request(zombie.getId());
-                context.assertTrue(result.decoded() == AutoAttackOutcome.NONE, "够不着时不该出招：" + result);
+                context.assertTrue(result.decoded() == AutoAttackOutcome.OUT_OF_REACH, "够不着时应答 OUT_OF_REACH、不出招：" + result);
                 zombie.discard();
                 context.succeed();
             }
@@ -87,13 +87,13 @@ public final class AutoAttackGameTest {
 
     @GameTest(maxTicks = TIMEOUT_TICKS)
     public void untrainedPlayerOnlySwings(GameTestHelper context) {
-        // 什么都没学的新人贴着僵尸也答「没有」：格挡这类守式不算出手。
+        // 什么都没学的新人贴着僵尸答「还没学会能打的」：格挡这类守式不算出手，客户端照样挥拳并提示。
         var fixture = new Fixture(context);
         context.runAfterDelay(JOIN_READY_TICKS, () -> {
             try (fixture) {
                 LivingEntity zombie = fixture.zombie(context, CLOSE_DISTANCE);
                 var result = fixture.request(zombie.getId());
-                context.assertTrue(result.decoded() == AutoAttackOutcome.NONE, "没学攻击式却出招：" + result);
+                context.assertTrue(result.decoded() == AutoAttackOutcome.UNLEARNED, "没学攻击式应答 UNLEARNED：" + result);
                 zombie.discard();
                 context.succeed();
             }

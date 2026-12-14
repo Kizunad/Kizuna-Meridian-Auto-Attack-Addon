@@ -103,6 +103,10 @@ public final class AutoAttackServer implements ModInitializer {
             }
             case SelectorReadout.Busy busy -> AutoAttackPayloads.Result.of(id, AutoAttackOutcome.BUSY, "");
             case SelectorReadout.Nothing nothing -> AutoAttackPayloads.Result.of(id, AutoAttackOutcome.NONE, "");
+            case SelectorReadout.Unlearned unlearned ->
+                    AutoAttackPayloads.Result.of(id, AutoAttackOutcome.UNLEARNED, "");
+            case SelectorReadout.OutOfReach outOfReach ->
+                    AutoAttackPayloads.Result.of(id, AutoAttackOutcome.OUT_OF_REACH, "");
         };
     }
 

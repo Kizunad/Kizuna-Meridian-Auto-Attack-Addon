@@ -9,5 +9,9 @@ public enum AutoAttackOutcome {
     /** 正在放一式而且没有能接上的：什么也不做，等这一式走完。 */
     BUSY,
     /** 服务器关了自动攻击。 */
-    DISABLED
+    DISABLED,
+    /** 学会的式里没有攻击类（新角色只有守式）：和 NONE 一样挥拳，另外提示玩家还没学会能打的式。旧客户端按 NONE 处理。 */
+    UNLEARNED,
+    /** 有攻击类的式，但目标太远、一式都够不着：和 NONE 一样挥拳，另外提示目标太远。排在最后，旧客户端按 NONE 处理。 */
+    OUT_OF_REACH
 }

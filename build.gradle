@@ -113,6 +113,10 @@ loom {
             runDir providers.gradleProperty('clienttestRunDir').getOrElse('build/clienttest')
             vmArg '-Dfabric.client.gametest'
             vmArg '-Dfabric.client.gametest.modid=meridian_auto_attack_clienttest'
+            if (providers.gradleProperty('autoAttackHoldOnly').isPresent()) {
+                // 只跑左键点按/按住那一条，长的验收片不跑。
+                vmArg '-Dmeridian.autoAttackHoldOnly=true'
+            }
             programArgs '--width', '1280', '--height', '720'
         }
     }

@@ -99,6 +99,9 @@ public final class AutoAttackClientTest implements FabricClientGameTest {
     @Override
     public void runTest(ClientGameTestContext context) {
         // 一个世界里依次验收：够得着出招、第一人称不转视角、越肩转向、设置页、够不着只挥拳、服主关掉。
+        if (Boolean.getBoolean("meridian.autoAttackHoldOnly")) {
+            return;
+        }
         TechniqueCastStatusClient.addListener(new Recorder());
         CombatStanceEvents.CHANGED.register(state -> stance = state);
         ClientTickEvents.END_CLIENT_TICK.register(this::countSwing);

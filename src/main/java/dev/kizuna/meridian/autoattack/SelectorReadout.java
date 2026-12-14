@@ -49,13 +49,22 @@ final class SelectorReadout {
     }
 
     /** 挑式结果：挑出一式、正在施放且没有能接上的、或者没有能出的。 */
-    sealed interface Choice permits Chosen, Busy, Nothing { }
+    sealed interface Choice permits Chosen, Busy, Nothing, Unlearned, OutOfReach { }
 
     record Chosen(TechniqueReference technique) implements Choice { }
 
     record Busy() implements Choice { }
 
     record Nothing() implements Choice { }
+
+    /** 学会的式里没有一式是攻击类：玩家还没学会能打的式（新角色只有守式）。 */
+    record Unlearned() implements Choice { }
+
+    /** 有攻击类的式，目标再近一些就能出：目标太远、够不着。 */
+    record OutOfReach() implements Choice { }
+
+    /** 试「再近一些能不能出」时每次往近处挪的步长（米）。 */
+    private static final double REACH_PROBE_STEP = 0.5;
 
     static Choice choose(ServerPlayer player, LivingEntity target, TechniqueHost.Inspection inspection, long seed) {
         // 所有候选都来自玩家自己的身体；挑不出时区分「正在放、等它走完」和「没有能出的」。
@@ -65,19 +74,45 @@ final class SelectorReadout {
         List<KnownTechnique> known = known(registry, body, progress);
         Map<TechniqueReference, BindingOutcome> bindings = bindings(registry, body, inspection, known);
         var availability = new TechniqueSelector.Availability(bindings, bindings.keySet(), progress.getCooldownsMap());
-        var situation = new TechniqueSelector.Situation(body.settledAt().elapsedMillis(), Math.min(1, body.partHpRatio()),
-                qiRatio(body), player.distanceTo(target), TechniqueSelector.TargetState.ENGAGED,
-                legForceNewtons(body), TechniqueWeaponLengths.of(player.getMainHandItem()));
-        var combat = new TechniqueSelector.CombatContext(Set.of(), progress, Optional.of(target(player, target)));
-        var context = new TechniqueSelector.Context(registry, situation, availability, combat);
-        Optional<TechniqueReference> chosen = TechniqueSelector.choose(context, known, new Random(seed));
+        double distance = player.distanceTo(target);
+        Optional<TechniqueReference> chosen = TechniqueSelector.choose(
+                context(player, target, registry, body, progress, availability, distance), known, new Random(seed));
         if (chosen.isPresent()) {
             return new Chosen(chosen.get());
         }
         if (progress.hasActiveCast()) {
             return new Busy();
         }
+        if (known.stream().noneMatch(entry -> attack(registry, entry))) {
+            return new Unlearned();
+        }
+        for (double nearer = distance - REACH_PROBE_STEP; nearer >= 0; nearer -= REACH_PROBE_STEP) {
+            // 同一份身体、冷却和持物，只把目标挪近：挪近就能出，说明差的只是距离。
+            var probe = context(player, target, registry, body, progress, availability, nearer);
+            if (TechniqueSelector.choose(probe, known, new Random(seed)).isPresent()) {
+                return new OutOfReach();
+            }
+        }
         return new Nothing();
+    }
+
+    private static TechniqueSelector.Context context(ServerPlayer player, LivingEntity target,
+                                                     TechniqueRegistry registry, BodySnapshot body,
+                                                     TechniqueProgress progress,
+                                                     TechniqueSelector.Availability availability, double distance) {
+        // 选式情境：距离单独给，好试「再近一些」。
+        var situation = new TechniqueSelector.Situation(body.settledAt().elapsedMillis(), Math.min(1, body.partHpRatio()),
+                qiRatio(body), distance, TechniqueSelector.TargetState.ENGAGED,
+                legForceNewtons(body), TechniqueWeaponLengths.of(player.getMainHandItem()));
+        var combat = new TechniqueSelector.CombatContext(Set.of(), progress,
+                Optional.of(target(player, target, distance)));
+        return new TechniqueSelector.Context(registry, situation, availability, combat);
+    }
+
+    private static boolean attack(TechniqueRegistry registry, KnownTechnique entry) {
+        // 攻击类的式：守、走、养、修炼类都不算「能打的」。
+        return registry.find(entry.getTechnique()).map(definition -> definition.getCategory() == Category.ATTACK)
+                .orElse(false);
     }
 
     private static List<KnownTechnique> known(TechniqueRegistry registry, BodySnapshot body,
@@ -184,9 +219,8 @@ final class SelectorReadout {
         return tissue.tags().stream().anyMatch(tag -> tag.value().equals(LEG_MUSCLE));
     }
 
-    private static TechniqueSelector.TargetContext target(ServerPlayer player, LivingEntity target) {
-        // 远程候选用真实距离、视线和弹药；速度和接近与否按两边的运动算。
-        double distance = player.distanceTo(target);
+    private static TechniqueSelector.TargetContext target(ServerPlayer player, LivingEntity target, double distance) {
+        // 远程候选用给定距离、真实视线和弹药；速度和接近与否按两边的运动算。
         TargetDistanceBand band = TargetDistanceBand.FAR;
         if (distance < NEAR_DISTANCE) {
             band = TargetDistanceBand.NEAR;
