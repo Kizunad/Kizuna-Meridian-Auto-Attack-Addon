@@ -140,6 +140,18 @@ public final class AutoAttackServer implements ModInitializer {
                 .build();
     }
 
+    /**
+     * 测试口：照左键请求的同一条路挑一式，只挑不放，返回挑出的式名；挑不出（正在放、没有能出的、够不着）时为空。
+     * 正式请求每次都真施放，下一次就是「正在放」，测不了「多挑几次谁被挑中得多」，所以开这个口。
+     */
+    public static Optional<String> pick(ServerPlayer player, LivingEntity target, long seed) {
+        // 宿主、身体、选式情境和正式请求一模一样，只是种子由调用方给。
+        return hosts().resolve(player.getUUID())
+                .map(host -> SelectorReadout.choose(player, target, host.inspect(), seed))
+                .filter(SelectorReadout.Chosen.class::isInstance)
+                .map(choice -> ((SelectorReadout.Chosen) choice).technique().getId());
+    }
+
     private static TechniqueHostDirectory hosts() {
         // 和战斗界面施放时一样，每次从宿主入口取当前身体，不缓存。
         var entrypoints = FabricLoader.getInstance()

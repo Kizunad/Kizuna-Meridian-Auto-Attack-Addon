@@ -4,7 +4,13 @@
   "version": "1.0.0",
   "name": "自动攻击服务端测试",
   "environment": "*",
+  "custom": {
+    "meridian_technique:catalogs": ["data/meridian_auto_attack_test/technique_catalog.txtpb"]
+  },
   "entrypoints": {
-    "fabric-gametest": ["dev.kizuna.meridian.autoattack.gametest.AutoAttackGameTest"]
+    "fabric-gametest": [
+      "dev.kizuna.meridian.autoattack.gametest.AutoAttackGameTest",
+      "dev.kizuna.meridian.autoattack.gametest.AutoAttackExploitGameTest"
+    ]
   }
 }

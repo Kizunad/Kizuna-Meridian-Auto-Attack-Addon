@@ -1,0 +1,102 @@
+# 测试用的两式拳：数值一模一样，只差一个写了接续（对手腿伤时这一拳加重）。
+# 只供 AutoAttackExploitGameTest 看自动选式在接续成立时更常挑写了接续的那一式；不进正式内容，不出招。
+schema_version: 1
+namespace: "meridian_auto_attack_test"
+binding_templates { id: "human:adult" version: 1 }
+
+books {
+  id: "meridian_auto_attack_test:drill"
+  display_name: "选式试拳"
+  arm_rules {
+    ignore_held_items: true
+    require_grounded: false
+    base_damage { value: 2 unit: DAMAGE_POINT }
+  }
+}
+
+volumes {
+  id: "meridian_auto_attack_test:drill_volume"
+  book_id: "meridian_auto_attack_test:drill"
+  display_name: "选式试拳·全卷"
+  techniques { id: "meridian_auto_attack_test:plain_jab" version: 1 }
+  techniques { id: "meridian_auto_attack_test:ready_jab" version: 1 }
+  scroll_item: false
+}
+
+definitions {
+  id: "meridian_auto_attack_test:plain_jab"
+  version: 1
+  ai_hints {
+    minimum_distance { value: 0 unit: METER }
+    maximum_distance { value: 2.5 unit: METER }
+    maximum_hp_ratio { value: 1 unit: RATIO }
+    minimum_qi_ratio { value: 0 unit: RATIO }
+    category_weight { value: 1 unit: RATIO }
+  }
+  category: ATTACK
+  minimum_realm: WANDERING_QI
+  slots { id: "arm_muscles" module: TISSUE tags: "human:arm_muscle" minimum_count: 6 maximum_count: 6 }
+  cost {}
+  phases { warmup_millis: 500 active_millis: 0 recovery_millis: 500 interruptible_by_damage: true }
+  cooldown_millis: 1000
+  effects {
+    at_millis: 500
+    limb_strike {
+      shape: SINGLE_TARGET
+      facing: STRIKE_FORWARD
+      distance { value: 2.5 unit: METER }
+      angle { value: 60 unit: DEGREE }
+      multiplier { value: 1 unit: RATIO }
+      maximum_targets: 1
+      cast_target_limit: 1
+      arm: REAR_ARM
+      damage_type_id: "meridian_villager:fist_rear_torso"
+      knockback_kind: PUSH
+      knockback { value: 0.6 unit: RATIO }
+      knockback_when_blocked: true
+      last_strike: true
+      dedup_group: "plain_jab"
+    }
+  }
+}
+
+definitions {
+  id: "meridian_auto_attack_test:ready_jab"
+  version: 1
+  ai_hints {
+    minimum_distance { value: 0 unit: METER }
+    maximum_distance { value: 2.5 unit: METER }
+    maximum_hp_ratio { value: 1 unit: RATIO }
+    minimum_qi_ratio { value: 0 unit: RATIO }
+    category_weight { value: 1 unit: RATIO }
+  }
+  category: ATTACK
+  minimum_realm: WANDERING_QI
+  slots { id: "arm_muscles" module: TISSUE tags: "human:arm_muscle" minimum_count: 6 maximum_count: 6 }
+  cost {}
+  phases { warmup_millis: 500 active_millis: 0 recovery_millis: 500 interruptible_by_damage: true }
+  cooldown_millis: 1000
+  effects {
+    at_millis: 500
+    limb_strike {
+      shape: SINGLE_TARGET
+      facing: STRIKE_FORWARD
+      distance { value: 2.5 unit: METER }
+      angle { value: 60 unit: DEGREE }
+      multiplier { value: 1 unit: RATIO }
+      maximum_targets: 1
+      cast_target_limit: 1
+      arm: REAR_ARM
+      damage_type_id: "meridian_villager:fist_rear_torso"
+      knockback_kind: PUSH
+      knockback { value: 0.6 unit: RATIO }
+      knockback_when_blocked: true
+      last_strike: true
+      dedup_group: "ready_jab"
+      exploit {
+        any { state: EXPLOIT_LEG_HURT }
+        dose_multiplier { value: 1.5 unit: RATIO }
+      }
+    }
+  }
+}
