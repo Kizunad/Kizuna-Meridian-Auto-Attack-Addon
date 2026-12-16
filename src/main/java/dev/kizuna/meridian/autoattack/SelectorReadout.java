@@ -4,6 +4,7 @@ import dev.kizuna.meridian.core.Anatomy;
 import dev.kizuna.meridian.core.BodySnapshot;
 import dev.kizuna.meridian.core.TissueCapabilities;
 import dev.kizuna.meridian.technique.fabric.TechniqueFabric;
+import dev.kizuna.meridian.technique.fabric.world.TechniqueExploitScope;
 import dev.kizuna.meridian.technique.fabric.world.TechniqueWeaponLengths;
 import dev.kizuna.meridian.technique.protocol.pb.TechniqueMessages.BindingOutcome;
 import dev.kizuna.meridian.technique.protocol.pb.TechniqueMessages.Category;
@@ -104,8 +105,9 @@ final class SelectorReadout {
         var situation = new TechniqueSelector.Situation(body.settledAt().elapsedMillis(), Math.min(1, body.partHpRatio()),
                 qiRatio(body), distance, TechniqueSelector.TargetState.ENGAGED,
                 legForceNewtons(body), TechniqueWeaponLengths.of(player.getMainHandItem()));
+        // 对手此刻身上的东西：和生物挑式同一个算法，接续成立的式分数高（腿伤了偏向吃腿伤的式）。
         var combat = new TechniqueSelector.CombatContext(Set.of(), progress,
-                Optional.of(target(player, target, distance)));
+                Optional.of(target(player, target, distance)), Optional.of(TechniqueExploitScope.read(target)));
         return new TechniqueSelector.Context(registry, situation, availability, combat);
     }
 
